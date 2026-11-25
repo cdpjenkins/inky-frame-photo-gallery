@@ -2,22 +2,37 @@ import request from 'supertest';
 import dedent from 'dedent';
 import path from 'path';
 import fs from 'fs';
-import app from '../../app';
+import http from 'node:http';
 import { createApp } from '../../app';
 
 const testImageDir = path.join(__dirname, '../../../test-fixtures/images');
 const testMetadataPath = path.join(__dirname, '../../../test-fixtures/test-metadata.json');
 
-let testApp: any;
+let testApp: http.Server;
+const servers: http.Server[] = [];
 
-beforeEach(() => {
+async function listen(app: ReturnType<typeof createApp>): Promise<http.Server> {
+  const server = http.createServer(app);
+  // Supertest sends requests to IPv4 loopback, so bind the listener there too.
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  servers.push(server);
+  return server;
+}
+
+beforeEach(async () => {
   if (fs.existsSync(testMetadataPath)) {
     fs.unlinkSync(testMetadataPath);
   }
-  testApp = createApp({ imageDir: testImageDir, metadataPath: testMetadataPath });
+  testApp = await listen(createApp({ bypassAdminLoginForTests: true, imageDir: testImageDir, metadataPath: testMetadataPath }));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map(server => new Promise<void>((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  })));
   if (fs.existsSync(testMetadataPath)) {
     fs.unlinkSync(testMetadataPath);
   }
@@ -25,7 +40,7 @@ afterEach(() => {
 
 describe('GET /', () => {
   it('should render the index page with title Photo Gallery', async () => {
-    const response = await request(app).get('/');
+    const response = await request(testApp).get('/');
 
     expect(response.status).toBe(200);
     expect(response.text).toContain('Photo Gallery');
@@ -33,7 +48,7 @@ describe('GET /', () => {
   });
 
   it('should contain links to /list and /admin', async () => {
-    const response = await request(app).get('/');
+    const response = await request(testApp).get('/');
 
     expect(response.status).toBe(200);
     expect(response.text).toContain('href="/list"');
@@ -66,7 +81,7 @@ describe('GET /list', () => {
 
   it('should return 404 without leaking internal info when directory does not exist', async () => {
     const nonExistentDir = path.join(__dirname, '../../../non-existent-directory');
-    const appWithBadDir = createApp({ imageDir: nonExistentDir });
+    const appWithBadDir = await listen(createApp({ bypassAdminLoginForTests: true, imageDir: nonExistentDir }));
 
     const response = await request(appWithBadDir).get('/list');
 
@@ -149,7 +164,7 @@ describe('GET /admin', () => {
 
   it('should return 404 without leaking internal info when directory does not exist', async () => {
     const nonExistentDir = path.join(__dirname, '../../../non-existent-directory');
-    const appWithBadDir = createApp({ imageDir: nonExistentDir });
+    const appWithBadDir = await listen(createApp({ bypassAdminLoginForTests: true, imageDir: nonExistentDir }));
 
     const response = await request(appWithBadDir).get('/admin');
 
@@ -191,7 +206,7 @@ describe('GET /images/:filename', () => {
 
   it('should return 404 without leaking internal info when directory does not exist', async () => {
     const nonExistentDir = path.join(__dirname, '../../../non-existent-directory');
-    const appWithBadDir = createApp({ imageDir: nonExistentDir });
+    const appWithBadDir = await listen(createApp({ bypassAdminLoginForTests: true, imageDir: nonExistentDir }));
 
     const response = await request(appWithBadDir).get('/images/test1.jpg');
 

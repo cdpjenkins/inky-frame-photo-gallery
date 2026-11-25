@@ -3,6 +3,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import cookieParser from 'cookie-parser';
 import logger from 'morgan';
+import { AdminAuthorization, isValidAdminCredential } from './adminAuthorization';
 
 import indexRouter from './routes/index';
 import { PhotoMetadataRepository } from './repositories/PhotoMetadataRepository';
@@ -14,6 +15,9 @@ interface AppConfig {
   imageDir: string;
   metadataPath?: string;
   instructionsPath?: string;
+  adminCredentials?: { username: string; password: string };
+  bypassAdminLoginForTests?: boolean;
+  trustProxy?: string;
 }
 
 // Story 0011, Rule 3: a JSON body that cannot be parsed gets a JSON 400, not the HTML error page.
@@ -29,6 +33,14 @@ export function createApp(config: AppConfig) {
   const app = express();
 
   app.set('imageDir', config.imageDir);
+  app.set('bypassAdminLoginForTests', process.env.NODE_ENV === 'test' && config.bypassAdminLoginForTests === true);
+  if (config.trustProxy) {
+    app.set('trust proxy', config.trustProxy);
+  }
+  const credentials = config.adminCredentials;
+  if (isValidAdminCredential(credentials?.username) && isValidAdminCredential(credentials?.password)) {
+    app.set('adminAuthorization', new AdminAuthorization(credentials));
+  }
 
   const metadataPath = config.metadataPath || path.join(config.imageDir, 'photo-metadata.json');
   const photoMetadataRepository = new PhotoMetadataRepository(metadataPath);
@@ -45,8 +57,6 @@ export function createApp(config: AppConfig) {
   app.set('view engine', 'pug');
 
   app.use(logger('dev'));
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: false }));
   app.use(cookieParser());
   app.use(express.static(path.join(__dirname, '../public')));
 
@@ -68,7 +78,3 @@ export function createApp(config: AppConfig) {
 
   return app;
 }
-
-const app = createApp({ imageDir: process.env.IMAGE_DIR || './images' });
-
-export default app;

@@ -48,7 +48,7 @@ async function startWith(filenames: string[], selected: string[] = []) {
   }
   const metadataPath = path.join(testDir, 'photo-metadata.json');
   fs.writeFileSync(metadataPath, JSON.stringify(Object.fromEntries(selected.map(f => [f, { selected: true }]))));
-  const app = createApp({ imageDir, metadataPath, instructionsPath: path.join(testDir, 'instructions.json') });
+  const app = createApp({ bypassAdminLoginForTests: true, imageDir, metadataPath, instructionsPath: path.join(testDir, 'instructions.json') });
   testApp = await new Promise<http.Server>(resolve => {
     const server = app.listen(0, '127.0.0.1', () => resolve(server));
   });

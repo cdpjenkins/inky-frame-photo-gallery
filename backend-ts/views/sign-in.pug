@@ -1,0 +1,12 @@
+extends layout
+
+block content
+  h1 Gallery sign-in
+  if error
+    p(role='alert')= error
+  form(method='post' action='/admin/sign-in')
+    label(for='username') Username
+    input#username(name='username' autocomplete='username')
+    label(for='password') Password
+    input#password(type='password' name='password' autocomplete='current-password')
+    button(type='submit') Sign in

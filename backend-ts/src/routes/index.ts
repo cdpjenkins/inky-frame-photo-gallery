@@ -7,7 +7,9 @@ import { AddInstructionCommand, InvalidInstructionError } from '../commands/AddI
 import { MALFORMED_SHOW_MESSAGE, showInstructionFor } from '../instructions/showInstruction';
 import { isPhotoFilename } from '../photos/photoFilename';
 import { readPhotos } from '../photos/photoFolder';
+import { AdminAuthorization } from '../adminAuthorization';
 const router = express.Router();
+const parseBody = [express.json(), express.urlencoded({ extended: false })];
 
 router.get('/', function(req, res, next) {
   res.render('index', { title: 'Photo Gallery' });
@@ -62,8 +64,37 @@ async function renderAdminPage(req: Request, res: Response, next: NextFunction, 
   }
 }
 
+function hasAdminLogin(req: Request): boolean {
+  const authorization: AdminAuthorization | undefined = req.app.get('adminAuthorization');
+  return authorization?.hasSession(req.cookies.galleryAdmin) ?? req.app.get('bypassAdminLoginForTests');
+}
+
+function renderSignIn(res: Response, status = 200, error?: string) {
+  res.status(status).render('sign-in', { title: 'Gallery sign-in', error });
+}
+
 // Wrapped so Express sees a 3-argument handler; a 4-argument function is treated as error-handling middleware.
-router.get('/admin', (req, res, next) => renderAdminPage(req, res, next));
+router.get('/admin', (req, res, next) => {
+  if (!hasAdminLogin(req)) {
+    renderSignIn(res);
+    return;
+  }
+  return renderAdminPage(req, res, next);
+});
+
+router.post('/admin/sign-in', express.urlencoded({ extended: false }), (req, res) => {
+  const authorization: AdminAuthorization | undefined = req.app.get('adminAuthorization');
+  if (!authorization?.matchesCredentials(req.body?.username, req.body?.password)) {
+    renderSignIn(res, 401, 'Invalid username or password. Please try again.');
+    return;
+  }
+  res.cookie('galleryAdmin', authorization.startSession(req.cookies.galleryAdmin), {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: req.secure,
+  });
+  res.redirect('/admin');
+});
 
 router.get('/images/:filename', function(req, res, next) {
   const imageDir = req.app.get('imageDir');
@@ -86,7 +117,7 @@ router.get('/images/:filename', function(req, res, next) {
   });
 });
 
-router.patch('/api/photos/:filename', function(req, res, next) {
+router.patch<{ filename: string }>('/api/photos/:filename', requireAdminLogin, ...parseBody, function(req, res, next) {
   try {
     const togglePhotoSelectionCommand: TogglePhotoSelectionCommand = req.app.get('togglePhotoSelectionCommand');
     const filename = path.basename(req.params.filename);
@@ -150,7 +181,23 @@ function addInstructionFromAdminPage(req: Request, res: Response, next: NextFunc
   res.redirect('/admin');
 }
 
-router.post('/admin/instructions', function(req, res, next) {
+function requireAdminLogin(req: Request, res: Response, next: NextFunction) {
+  if (!hasAdminLogin(req)) {
+    res.sendStatus(401);
+    return;
+  }
+  next();
+}
+
+function requireAdminFormLogin(req: Request, res: Response, next: NextFunction) {
+  if (!hasAdminLogin(req)) {
+    renderSignIn(res, 401, 'Please sign in and submit your request again.');
+    return;
+  }
+  next();
+}
+
+router.post('/admin/instructions', requireAdminFormLogin, ...parseBody, function(req, res, next) {
   if (typeof req.body.text !== 'string') {
     renderAdminPage(req, res, next, 'Instruction must be text');
     return;
@@ -158,7 +205,7 @@ router.post('/admin/instructions', function(req, res, next) {
   addInstructionFromAdminPage(req, res, next, req.body.text);
 });
 
-router.post('/admin/show-photo', function(req, res, next) {
+router.post('/admin/show-photo', requireAdminFormLogin, ...parseBody, function(req, res, next) {
   if (typeof req.body.filename !== 'string') {
     renderAdminPage(req, res, next, MALFORMED_SHOW_MESSAGE);
     return;

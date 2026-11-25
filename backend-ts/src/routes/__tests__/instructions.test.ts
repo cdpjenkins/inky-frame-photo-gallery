@@ -30,7 +30,7 @@ let testInstructionsPath: string;
 let testApp: http.Server;
 
 async function startApp() {
-  const app = createApp({ imageDir: testImageDir, instructionsPath: testInstructionsPath });
+  const app = createApp({ bypassAdminLoginForTests: true, imageDir: testImageDir, instructionsPath: testInstructionsPath });
   testApp = await new Promise<http.Server>(resolve => {
     const server = app.listen(0, '127.0.0.1', () => resolve(server));
   });

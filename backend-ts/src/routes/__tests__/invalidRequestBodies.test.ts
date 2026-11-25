@@ -39,6 +39,7 @@ let testApp: http.Server;
 // Started explicitly on 127.0.0.1; see the note in instructions.test.ts.
 async function startApp() {
   const app = createApp({
+    bypassAdminLoginForTests: true,
     imageDir: path.join(testDir, 'images'),
     instructionsPath: path.join(testDir, 'instructions.json'),
     metadataPath: path.join(testDir, 'photo-metadata.json'),

@@ -37,7 +37,7 @@ let testApp: http.Server;
 
 // Started explicitly on 127.0.0.1; see the note in instructions.test.ts.
 async function startApp() {
-  const app = createApp({ imageDir: testImageDir, instructionsPath: path.join(testDir, 'instructions.json') });
+  const app = createApp({ bypassAdminLoginForTests: true, imageDir: testImageDir, instructionsPath: path.join(testDir, 'instructions.json') });
   testApp = await new Promise<http.Server>(resolve => {
     const server = app.listen(0, '127.0.0.1', () => resolve(server));
   });

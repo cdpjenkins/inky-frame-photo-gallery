@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import app from './app';
+import { createApp } from './app';
+import { isValidAdminCredential } from './adminAuthorization';
 import debug from 'debug';
 import http from 'http';
 
@@ -19,6 +20,27 @@ function normalizePort(val: string): number | string | false {
 
   return false;
 }
+
+function readAdminCredential(name: string): string | undefined {
+  const value = process.env[name];
+  if (!isValidAdminCredential(value)) {
+    console.error(`Admin configuration error: ${name} must contain a non-whitespace character and be at most 32 characters`);
+    return undefined;
+  }
+  return value;
+}
+
+const username = readAdminCredential('ADMIN_USERNAME');
+const password = readAdminCredential('ADMIN_PASSWORD');
+if (username === undefined || password === undefined) {
+  process.exit(1);
+}
+
+const app = createApp({
+  imageDir: process.env.IMAGE_DIR || './images',
+  adminCredentials: { username, password },
+  trustProxy: process.env.TRUST_PROXY,
+});
 
 const port = normalizePort(process.env.PORT || '3000');
 app.set('port', port);

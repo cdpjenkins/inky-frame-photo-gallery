@@ -20,8 +20,17 @@ npm run build             # compile the server and the simulator
 npm run dev               # run the server on http://localhost:3000 (photos from ./images, or IMAGE_DIR)
 ```
 
-Then open http://localhost:3000/admin to choose photos and send instructions, and http://localhost:3000/simulator to
-try them out without a frame.
+Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the backend's environment before running `npm run dev` or
+`npm start`. Each value must contain a non-whitespace character and be at most 32 characters. The backend
+reports a configuration error if either value is missing or invalid.
+
+If a reverse proxy terminates HTTPS, set `TRUST_PROXY` to the IP address or subnet of the trusted proxy
+(for example, `loopback` for a proxy on the same host). The proxy must replace the incoming
+`X-Forwarded-Proto` header with the original request scheme so HTTPS sign-ins receive a Secure cookie.
+
+Open http://localhost:3000/admin and sign in with those credentials to choose photos and send instructions.
+The simulator at http://localhost:3000/simulator and the frame's read endpoints are accessible without an
+admin login.
 
 ## Inky Frame client
 
