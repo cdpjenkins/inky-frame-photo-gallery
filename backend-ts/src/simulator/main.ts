@@ -15,12 +15,27 @@ const nDisplay = element<HTMLElement>('simulator-n');
 const photo = element<HTMLImageElement>('simulator-photo');
 const message = element<HTMLElement>('simulator-message');
 
+// The photos downloaded since the page was opened, as object URLs, so that they can be displayed when the backend
+// cannot be reached (story 0023, Rule 9). They stand in for the photos on the real frame's SD card.
+const downloadedPhotos = new Map<string, string>();
+
+async function fetchAndKeepPhotos(url: string): Promise<Response> {
+  const response = await window.fetch(url);
+  if (response.ok && url.startsWith('/images/')) {
+    const downloaded = URL.createObjectURL(await response.blob());
+    URL.revokeObjectURL(downloadedPhotos.get(url) ?? '');
+    downloadedPhotos.set(url, downloaded);
+  }
+  return response;
+}
+
 const view: SimulatorView = {
   showN(n) {
     nDisplay.textContent = String(n);
   },
   showPhoto(path) {
-    photo.src = path;
+    // After a reload, a resumed slideshow's photos have not been downloaded by this page.
+    photo.src = downloadedPhotos.get(path) ?? path;
     photo.alt = path;
     photo.hidden = false;
   },
@@ -46,7 +61,7 @@ const clock: SimulatorClock = {
 };
 
 const simulator = new PhotoFrameSimulator({
-  fetch: url => window.fetch(url),
+  fetch: fetchAndKeepPhotos,
   storage: window.localStorage,
   clock,
   view,

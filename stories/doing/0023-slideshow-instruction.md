@@ -105,3 +105,25 @@ No open questions - all ambiguities were resolved.
 ## New Stories (sliced out)
 
 - [0024](../ready/0024-frame-runs-slideshow.md): The Inky Frame runs a slideshow
+
+## What was done
+
+- **Backend and admin page** (Rules 1-2): `src/instructions/slideshowInstruction.ts` holds the format and the 1 to 240
+  limits. The button posts to `/admin/start-slideshow`, which needs an admin login (story 0022).
+- **Simulator** (Rules 3-10): `Slideshow.ts` decides which photo is next and when; `PhotoFrameSimulator.ts` fetches,
+  downloads, displays and stores the slideshow in local storage.
+- **Offline display**: `main.ts` keeps the photos it has downloaded, so they can be displayed when the backend cannot
+  be reached. Checked in Chromium with the server stopped.
+- **Fix to story 0006**: a SHOW whose download cannot reach the backend now shows a message (Rule 10 of story 0006);
+  it used to throw an error.
+
+## Decisions made during implementation
+
+- A message is shown when a slideshow cannot start, and when a photo is left out.
+- When a change is due, the check for instructions comes first, so a successful SHOW replaces the next photo.
+- "Fetch instructions" works during a slideshow and does not move the next change.
+- After a reload, the next change keeps its original time. If that has passed, the next photo is shown straight away.
+- "Reset N to 0" leaves the slideshow running.
+
+Known limitation: a page reload loses the simulator's downloaded photos. A resumed slideshow loads each photo from the
+backend when it is shown, so it cannot display them offline.
