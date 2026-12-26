@@ -1,5 +1,5 @@
 // Test list for story 0023: Slideshow instruction, backend part (Rules 1-2)
-// (stories/doing/0023-slideshow-instruction.md). Simulator behaviour (Rules 3-10) is in
+// (stories/done/0023-slideshow-instruction.md). Simulator behaviour (Rules 3-10) is in
 // src/simulator/__tests__/slideshow.test.ts.
 //
 // "Admin types X" = the admin submits X via the existing add-instruction form on /admin (story 0001).
