@@ -5,6 +5,7 @@ import { PhotoMetadataRepository } from '../repositories/PhotoMetadataRepository
 import { InstructionRepository } from '../repositories/InstructionRepository';
 import { AddInstructionCommand, InvalidInstructionError } from '../commands/AddInstructionCommand';
 import { MALFORMED_SHOW_MESSAGE, showInstructionFor } from '../instructions/showInstruction';
+import { slideshowInstructionFor } from '../instructions/slideshowInstruction';
 import { isPhotoFilename } from '../photos/photoFilename';
 import { readPhotos } from '../photos/photoFolder';
 import { AdminAuthorization } from '../adminAuthorization';
@@ -211,6 +212,10 @@ router.post('/admin/show-photo', requireAdminFormLogin, ...parseBody, function(r
     return;
   }
   addInstructionFromAdminPage(req, res, next, showInstructionFor(req.body.filename));
+});
+
+router.post('/admin/start-slideshow', requireAdminFormLogin, ...parseBody, function(req, res, next) {
+  addInstructionFromAdminPage(req, res, next, slideshowInstructionFor(req.body.minutes));
 });
 
 router.get('/simulator', function(req, res) {

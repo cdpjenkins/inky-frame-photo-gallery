@@ -7,7 +7,7 @@ I want to send the frame a `SLIDESHOW <minutes>` instruction,
 so that it cycles through my selected photos by itself, without the server choosing each photo.
 
 This story covers the backend, the admin page and the Photo Frame Simulator.
-[Story 0024](0024-frame-runs-slideshow.md) makes the real frame do the same, as story 0013 does for story 0006.
+[Story 0024](../ready/0024-frame-runs-slideshow.md) makes the real frame do the same, as story 0013 does for story 0006.
 
 It builds on [story 0001](../done/0001-instructions.md) (instructions) and
 [story 0006](../done/0006-show-photo-instruction.md) (SHOW and the simulator). The selected photos are the ones
@@ -104,4 +104,4 @@ No open questions - all ambiguities were resolved.
 
 ## New Stories (sliced out)
 
-- [0024](0024-frame-runs-slideshow.md): The Inky Frame runs a slideshow
+- [0024](../ready/0024-frame-runs-slideshow.md): The Inky Frame runs a slideshow

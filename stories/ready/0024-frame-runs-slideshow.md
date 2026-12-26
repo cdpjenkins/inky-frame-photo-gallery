@@ -6,7 +6,7 @@ As an admin,
 I want the Inky Frame to carry out the SLIDESHOW instructions it fetches,
 so that the real frame cycles through my selected photos by itself, even when the server is unavailable.
 
-Sliced out of [0023-slideshow-instruction](0023-slideshow-instruction.md) during its Example Mapping session. The
+Sliced out of [0023-slideshow-instruction](../doing/0023-slideshow-instruction.md) during its Example Mapping session. The
 frame follows that story's Rules 3-8 (which photos, downloading, order, and what ends a slideshow). The rules below
 are the ones that are particular to the frame.
 

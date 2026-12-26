@@ -1,5 +1,5 @@
 // Test list for story 0023: Slideshow instruction, Photo Frame Simulator part (Rules 3-10)
-// (stories/ready/0023-slideshow-instruction.md). Backend behaviour (Rules 1-2) is in
+// (stories/doing/0023-slideshow-instruction.md). Backend behaviour (Rules 1-2) is in
 // src/routes/__tests__/slideshowInstruction.test.ts.
 //
 // These tests drive PhotoFrameSimulator through fake ports, as simulator.test.ts does (see its header for the terms

@@ -1,5 +1,5 @@
 // Test list for story 0023: Slideshow instruction, backend part (Rules 1-2)
-// (stories/ready/0023-slideshow-instruction.md). Simulator behaviour (Rules 3-10) is in
+// (stories/doing/0023-slideshow-instruction.md). Simulator behaviour (Rules 3-10) is in
 // src/simulator/__tests__/slideshow.test.ts.
 //
 // "Admin types X" = the admin submits X via the existing add-instruction form on /admin (story 0001).
@@ -13,20 +13,138 @@
 //
 // Chosen reading of "attempted SLIDESHOW", also as for SHOW: the first word is "slideshow" in any case.
 
+import request from 'supertest';
+import path from 'path';
+import fs from 'fs';
+import http from 'http';
+import os from 'os';
+import { createApp } from '../../app';
+
+const SLIDESHOW_ERROR_MESSAGE =
+  'A SLIDESHOW instruction must be in the form "SLIDESHOW <minutes>", where minutes is a whole number from 1 to 240.';
+
+// Each test gets a fresh temporary directory holding its own images and instructions file.
+let testDir: string;
+let testApp: http.Server;
+
+// Started explicitly on 127.0.0.1; see the note in instructions.test.ts.
+async function startApp({ bypassAdminLoginForTests = true } = {}) {
+  const app = createApp({
+    bypassAdminLoginForTests,
+    imageDir: path.join(testDir, 'images'),
+    instructionsPath: path.join(testDir, 'instructions.json'),
+  });
+  testApp = await new Promise<http.Server>(resolve => {
+    const server = app.listen(0, '127.0.0.1', () => resolve(server));
+  });
+}
+
+function stopApp() {
+  return new Promise<void>(resolve => testApp.close(() => resolve()));
+}
+
+function typeInstruction(text: string) {
+  return request(testApp).post('/admin/instructions').type('form').send({ text });
+}
+
+// Form fields are sent as a raw urlencoded string, so tests can leave the minutes out.
+function startSlideshow(form: string) {
+  return request(testApp).post('/admin/start-slideshow').type('form').send(form);
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function errorMessage(html: string): string | undefined {
+  const message = html.match(/<[^>]*role="alert"[^>]*>([^<]*)</)?.[1].trim();
+  return message === undefined ? undefined : decodeHtmlEntities(message);
+}
+
+async function instructionsAfter(n: number) {
+  return (await request(testApp).get(`/instructions?after=${n}`)).text;
+}
+
+async function expectRejected(submission: request.Test) {
+  const response = await submission;
+
+  expect(response.status).toBe(400);
+  expect(errorMessage(response.text)).toBe(SLIDESHOW_ERROR_MESSAGE);
+  expect(await instructionsAfter(0)).toBe('');
+}
+
+beforeEach(async () => {
+  testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slideshow-instruction-test-'));
+  fs.mkdirSync(path.join(testDir, 'images'));
+  await startApp();
+});
+
+afterEach(async () => {
+  await stopApp();
+  fs.rmSync(testDir, { recursive: true, force: true });
+});
+
 describe('Slideshow instruction (story 0023)', () => {
   // Rule 1: validation
-  it.todo('admin types "SLIDESHOW" -> rejected: admin page shows the SLIDESHOW error message, instruction not added');
-  it.todo('admin types "SLIDESHOW 0" -> rejected with the SLIDESHOW error message, instruction not added');
-  it.todo('admin types "SLIDESHOW 241" -> rejected with the SLIDESHOW error message, instruction not added');
-  it.todo('admin types "slideshow 60" -> rejected with the SLIDESHOW error message, instruction not added');
-  it.todo('admin types "SLIDESHOW 1.5" -> rejected with the SLIDESHOW error message, instruction not added');
-  it.todo('admin types "SLIDESHOWS 60" -> accepted as free text: frame asks after 0 and receives "1 SLIDESHOWS 60"');
+  it('admin types "SLIDESHOW" -> rejected: admin page shows the SLIDESHOW error message, instruction not added', async () => {
+    await expectRejected(typeInstruction('SLIDESHOW'));
+  });
+
+  it('admin types "SLIDESHOW 0" -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+    await expectRejected(typeInstruction('SLIDESHOW 0'));
+  });
+
+  it('admin types "SLIDESHOW 241" -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+    await expectRejected(typeInstruction('SLIDESHOW 241'));
+  });
+
+  it('admin types "slideshow 60" -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+    await expectRejected(typeInstruction('slideshow 60'));
+  });
+
+  it('admin types "SLIDESHOW 1.5" -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+    await expectRejected(typeInstruction('SLIDESHOW 1.5'));
+  });
+
+  it('admin types "SLIDESHOWS 60" -> accepted as free text: frame asks after 0 and receives "1 SLIDESHOWS 60"', async () => {
+    const response = await typeInstruction('SLIDESHOWS 60');
+
+    expect(response.status).toBe(302);
+    expect(await instructionsAfter(0)).toBe('1 SLIDESHOWS 60');
+  });
+
 
   // Rule 2: the button
-  it.todo('/admin has a form with a minutes box and a "Start slideshow" button');
-  it.todo('no instructions exist, admin starts a slideshow with 60 minutes -> frame asks after 0 and receives "1 SLIDESHOW 60"');
-  it.todo('starting a slideshow without a valid admin login -> 401, instruction not added (story 0022)');
-  it.todo('starting a slideshow with no minutes in the request body -> rejected with the SLIDESHOW error message, instruction not added');
+  it('/admin has a form with a minutes box and a "Start slideshow" button', async () => {
+    const page = await request(testApp).get('/admin');
+
+    const form = page.text.match(/<form([^>]*action="\/admin\/start-slideshow"[^>]*)>([\s\S]*?)<\/form>/);
+    expect(form?.[1]).toMatch(/method="post"/);
+    expect(form?.[2]).toMatch(/<input[^>]*name="minutes"/);
+    expect(form?.[2]).toMatch(/<button[^>]*>Start slideshow<\/button>/);
+  });
+
+  it('no instructions exist, admin starts a slideshow with 60 minutes -> frame asks after 0 and receives "1 SLIDESHOW 60"', async () => {
+    const response = await startSlideshow('minutes=60');
+
+    expect(response.status).toBe(302);
+    expect(await instructionsAfter(0)).toBe('1 SLIDESHOW 60');
+  });
+
+  it('starting a slideshow without a valid admin login -> 401, instruction not added (story 0022)', async () => {
+    await stopApp();
+    await startApp({ bypassAdminLoginForTests: false });
+
+    const response = await startSlideshow('minutes=60');
+
+    expect(response.status).toBe(401);
+    expect(await instructionsAfter(0)).toBe('');
+  });
 
   describe('verification', () => {
     // Relies on: the validation tests above
@@ -46,5 +164,8 @@ describe('Slideshow instruction (story 0023)', () => {
     it.todo('admin starts a slideshow with 0 minutes -> rejected with the SLIDESHOW error message, instruction not added');
     it.todo('admin starts a slideshow with 241 minutes -> rejected with the SLIDESHOW error message, instruction not added');
     it.todo('admin starts a slideshow with an empty minutes box -> rejected with the SLIDESHOW error message, instruction not added');
+
+    // Relies on: "SLIDESHOW 1.5" being rejected, which forced the exact "SLIDESHOW <digits>" pattern
+    it.todo('starting a slideshow with no minutes in the request body -> rejected with the SLIDESHOW error message, instruction not added');
   });
 });

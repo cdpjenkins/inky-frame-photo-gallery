@@ -11,6 +11,11 @@ block content
   form(method='post' action='/admin/instructions')
     input(type='text' name='text')
     button(type='submit') Add
+  form(method='post' action='/admin/start-slideshow')
+    label
+      | Minutes between photos 
+      input(type='number' name='minutes' min='1' max='240' required)
+    button(type='submit') Start slideshow
   if photosWereSkipped
     p.notice Some photos were skipped because their names contain characters that are not allowed.
 
