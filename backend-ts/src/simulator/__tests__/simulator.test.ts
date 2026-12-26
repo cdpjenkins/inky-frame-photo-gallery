@@ -11,7 +11,9 @@
 //   unreachable (the fetch rejects, as a browser's fetch does on a network error).
 // - storage: a fake local storage (getItem/setItem).
 // - view: records what the page shows: N, the displayed photo, and messages.
+// - clock: a fake clock (story 0023); no time passes in these tests.
 // - log: records console.log warnings.
+// The fakes are in fakePorts.ts.
 // The thin browser adapter that connects these ports to the real DOM, localStorage and console is not covered by
 // these tests.
 //
@@ -25,65 +27,8 @@
 // - "Warning logged" = console.log is called with a warning. The spec does not define its text.
 // - "Reload" = a fresh simulator page using the same local storage.
 
-import { N_STORAGE_KEY, PhotoFrameSimulator, SimulatorView } from '../PhotoFrameSimulator';
-
-type FakeResponse = { status: number; body: string };
-
-class FakeBackend {
-  readonly requests: string[] = [];
-  private readonly responses = new Map<string, FakeResponse>();
-  reachable = true;
-
-  respond(url: string, status: number, body = ''): void {
-    this.responses.set(url, { status, body });
-  }
-
-  fetch = async (url: string) => {
-    this.requests.push(url);
-    if (!this.reachable) {
-      throw new TypeError('Failed to fetch');
-    }
-    const { status, body } = this.responses.get(url) ?? { status: 404, body: '' };
-    return { ok: status >= 200 && status < 300, status, text: async () => body };
-  };
-}
-
-class FakeStorage {
-  private readonly items = new Map<string, string>();
-
-  getItem(key: string): string | null {
-    return this.items.get(key) ?? null;
-  }
-
-  setItem(key: string, value: string): void {
-    this.items.set(key, value);
-  }
-}
-
-class FakeView implements SimulatorView {
-  n?: number;
-  photo?: string;
-  // Every message shown so far, and the message currently on the page (undefined once cleared).
-  readonly messages: string[] = [];
-  message?: string;
-
-  showN(n: number): void {
-    this.n = n;
-  }
-
-  showPhoto(path: string): void {
-    this.photo = path;
-  }
-
-  showMessage(message: string): void {
-    this.messages.push(message);
-    this.message = message;
-  }
-
-  clearMessage(): void {
-    this.message = undefined;
-  }
-}
+import { N_STORAGE_KEY, PhotoFrameSimulator } from '../PhotoFrameSimulator';
+import { FakeBackend, FakeClock, FakeStorage, FakeView } from './fakePorts';
 
 let backend: FakeBackend;
 let storage: FakeStorage;
@@ -95,6 +40,7 @@ function openSimulator(): PhotoFrameSimulator {
   const simulator = new PhotoFrameSimulator({
     fetch: backend.fetch,
     storage,
+    clock: new FakeClock(),
     view,
     log: message => logged.push(message),
   });

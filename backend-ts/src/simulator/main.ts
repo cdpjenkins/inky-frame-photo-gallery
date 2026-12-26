@@ -1,7 +1,7 @@
 // Browser adapter for the Photo Frame Simulator (story 0006): connects the page, local storage, fetch and the
 // console to PhotoFrameSimulator. Compiled for the browser by `npm run build:simulator`.
 
-import { PhotoFrameSimulator, SimulatorView } from './PhotoFrameSimulator.js';
+import { PhotoFrameSimulator, SimulatorClock, SimulatorView } from './PhotoFrameSimulator.js';
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -32,9 +32,23 @@ const view: SimulatorView = {
   },
 };
 
+let wakeUpTimer: number | undefined;
+
+const clock: SimulatorClock = {
+  now: () => Date.now(),
+  wakeUpIn(milliseconds, callback) {
+    window.clearTimeout(wakeUpTimer);
+    wakeUpTimer = window.setTimeout(callback, milliseconds);
+  },
+  cancelWakeUp() {
+    window.clearTimeout(wakeUpTimer);
+  },
+};
+
 const simulator = new PhotoFrameSimulator({
   fetch: url => window.fetch(url),
   storage: window.localStorage,
+  clock,
   view,
   log: text => console.log(text),
 });

@@ -27,46 +27,330 @@
 // Not covered here: the fake view records only a path, so these tests cannot show that the browser really displays a
 // downloaded photo while the backend is unreachable. Check that in a real browser (the adapter in main.ts).
 
+import { N_STORAGE_KEY, PhotoFrameSimulator } from '../PhotoFrameSimulator';
+import { FakeBackend, FakeClock, FakeStorage, FakeView } from './fakePorts';
+
+const CAT = '/images/cat.jpg';
+const DOG = '/images/dog.jpg';
+const FISH = '/images/fish.jpg';
+const BIRD = '/images/bird.jpg';
+
+let backend: FakeBackend;
+let storage: FakeStorage;
+let clock: FakeClock;
+let view: FakeView;
+let logged: string[];
+
+function openSimulator(): PhotoFrameSimulator {
+  view = new FakeView();
+  const simulator = new PhotoFrameSimulator({
+    fetch: backend.fetch,
+    storage,
+    clock,
+    view,
+    log: message => logged.push(message),
+  });
+  simulator.start();
+  return simulator;
+}
+
+function storedN(): number {
+  return Number(storage.getItem(N_STORAGE_KEY) ?? '0');
+}
+
+// The next fetch of /instructions, whether automatic or by the user, receives these instructions.
+function nextInstructions(...texts: string[]): void {
+  const n = storedN();
+  backend.respond(`/instructions?after=${n}`, 200, texts.map((text, i) => `${n + 1 + i} ${text}`).join('\n'));
+  backend.respond(`/instructions?after=${n + texts.length}`, 200, '');
+}
+
+async function receive(simulator: PhotoFrameSimulator, ...texts: string[]): Promise<void> {
+  nextInstructions(...texts);
+  await simulator.fetchInstructions();
+}
+
+function listIs(...photos: string[]): void {
+  backend.respond('/list', 200, photos.join('\n'));
+}
+
+// The page is closed, and its wake-up with it; a new one opens with the same local storage.
+function reload(): PhotoFrameSimulator {
+  clock.cancelWakeUp();
+  return openSimulator();
+}
+
+async function slideshowOf(photos: string[], minutes: number): Promise<PhotoFrameSimulator> {
+  const simulator = openSimulator();
+  listIs(...photos);
+  await receive(simulator, `SLIDESHOW ${minutes}`);
+  return simulator;
+}
+
+// Given: bird is displayed because of a SHOW, and no slideshow is running.
+async function birdDisplayed(): Promise<PhotoFrameSimulator> {
+  const simulator = openSimulator();
+  await receive(simulator, `SHOW ${BIRD}`);
+  expect(view.photo).toBe(BIRD);
+  return simulator;
+}
+
+function checks(): string[] {
+  return backend.requests.filter(url => url.startsWith('/instructions'));
+}
+
+// Longer than any slideshow interval used here: nothing on the page changes, and the simulator checks nothing.
+async function expectNoSlideshowRunning(): Promise<void> {
+  const photosShown = [...view.photosShown];
+  const checksSoFar = checks().length;
+  await clock.pass(240);
+  expect(view.photosShown).toEqual(photosShown);
+  expect(checks()).toHaveLength(checksSoFar);
+}
+
+beforeEach(() => {
+  backend = new FakeBackend();
+  for (const photo of [CAT, DOG, FISH, BIRD]) {
+    backend.respond(photo, 200);
+  }
+  storage = new FakeStorage();
+  clock = new FakeClock();
+  logged = [];
+});
+
 describe('Photo Frame Simulator slideshow (story 0023)', () => {
   // Rule 4: starting
-  it.todo('/list is cat; Fetch, response "7 SLIDESHOW 60" -> cat displayed straight away, no warning logged');
-  it.todo('/list is cat, dog, fish; Fetch, response "7 SLIDESHOW 60" -> cat, dog and fish are all downloaded, cat displayed');
+  it('/list is cat; Fetch, response "7 SLIDESHOW 60" -> cat displayed straight away, no warning logged', async () => {
+    await slideshowOf([CAT], 60);
+
+    expect(view.photo).toBe(CAT);
+    expect(logged).toEqual([]);
+  });
+
+  it('/list is cat, dog, fish; Fetch, response "7 SLIDESHOW 60" -> cat, dog and fish are all downloaded, cat displayed', async () => {
+    await slideshowOf([CAT, DOG, FISH], 60);
+
+    expect(backend.requests).toEqual(expect.arrayContaining([CAT, DOG, FISH]));
+    expect(view.photo).toBe(CAT);
+  });
+
 
   // Rule 6: changing
-  it.todo('slideshow of cat, dog, fish every 5; 5 minutes pass -> dog displayed');
-  it.todo('slideshow of cat, dog, fish every 5; 10 then 15 minutes pass -> fish displayed, then cat again');
-  it.todo('slideshow of cat only every 5; 5 minutes pass -> cat is not displayed a second time (no redraw)');
+  it('slideshow of cat, dog, fish every 5; 5 minutes pass -> dog displayed', async () => {
+    await slideshowOf([CAT, DOG, FISH], 5);
+
+    await clock.pass(5);
+
+    expect(view.photo).toBe(DOG);
+  });
+
+  it('slideshow of cat, dog, fish every 5; 10 then 15 minutes pass -> fish displayed, then cat again', async () => {
+    await slideshowOf([CAT, DOG, FISH], 5);
+
+    await clock.pass(10);
+    expect(view.photo).toBe(FISH);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(CAT);
+  });
+
+  it('slideshow of cat only every 5; 5 minutes pass -> cat is not displayed a second time (no redraw)', async () => {
+    await slideshowOf([CAT], 5);
+
+    await clock.pass(5);
+
+    expect(view.photosShown).toEqual([CAT]);
+  });
+
 
   // Rule 5: nothing to show
-  it.todo('bird displayed, /list is empty; Fetch, response "7 SLIDESHOW 60" -> bird still displayed, message shown, no slideshow running');
-  it.todo('bird displayed, /list returns 500; Fetch, response "7 SLIDESHOW 60" -> bird still displayed, message shown, no slideshow running');
-  it.todo('bird displayed, the backend becomes unreachable before /list is fetched -> bird still displayed, message shown, no slideshow running');
+  it('bird displayed, /list is empty; Fetch, response "7 SLIDESHOW 60" -> bird still displayed, message shown, no slideshow running', async () => {
+    const simulator = await birdDisplayed();
+    listIs();
+
+    await receive(simulator, 'SLIDESHOW 60');
+
+    expect(view.photo).toBe(BIRD);
+    expect(view.message).toBeTruthy();
+    await expectNoSlideshowRunning();
+  });
+
+  it('bird displayed, /list returns 500; Fetch, response "7 SLIDESHOW 60" -> bird still displayed, message shown, no slideshow running', async () => {
+    const simulator = await birdDisplayed();
+    backend.respond('/list', 500, 'Internal Server Error');
+
+    await receive(simulator, 'SLIDESHOW 60');
+
+    expect(view.photo).toBe(BIRD);
+    expect(view.message).toBeTruthy();
+    await expectNoSlideshowRunning();
+  });
+
+  it('bird displayed, the backend becomes unreachable before /list is fetched -> bird still displayed, message shown, no slideshow running', async () => {
+    const simulator = await birdDisplayed();
+    backend.makeUnreachable('/list');
+
+    await receive(simulator, 'SLIDESHOW 60');
+
+    expect(view.photo).toBe(BIRD);
+    expect(view.message).toBeTruthy();
+    await expectNoSlideshowRunning();
+  });
+
 
   // Rule 4: photos that fail to download
-  it.todo('/list is cat, dog, fish and dog returns 404; slideshow every 5 -> cat, fish, cat; message shown');
-  it.todo('/list is cat, dog, fish and the backend cannot be reached while downloading dog -> cat, fish, cat; message shown');
-  it.todo('bird displayed, /list is cat, dog and both return 404 -> bird still displayed, message shown, no slideshow running');
+  it('/list is cat, dog, fish and dog returns 404; slideshow every 5 -> cat, fish, cat; message shown', async () => {
+    backend.respond(DOG, 404);
+    await slideshowOf([CAT, DOG, FISH], 5);
+    expect(view.photo).toBe(CAT);
+    expect(view.message).toBeTruthy();
+
+    await clock.pass(5);
+    expect(view.photo).toBe(FISH);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(CAT);
+  });
+
+  it('/list is cat, dog, fish and the backend cannot be reached while downloading dog -> cat, fish, cat; message shown', async () => {
+    backend.makeUnreachable(DOG);
+    await slideshowOf([CAT, DOG, FISH], 5);
+    expect(view.photo).toBe(CAT);
+    expect(view.message).toBeTruthy();
+
+    await clock.pass(5);
+    expect(view.photo).toBe(FISH);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(CAT);
+  });
+
+  it('bird displayed, /list is cat, dog and both return 404 -> bird still displayed, message shown, no slideshow running', async () => {
+    const simulator = await birdDisplayed();
+    listIs(CAT, DOG);
+    backend.respond(CAT, 404);
+    backend.respond(DOG, 404);
+
+    await receive(simulator, 'SLIDESHOW 60');
+
+    expect(view.photo).toBe(BIRD);
+    expect(view.message).toBeTruthy();
+    await expectNoSlideshowRunning();
+  });
+
 
   // Rule 9: checking for instructions
-  it.todo('slideshow every 1, N is 7; 1 minute passes -> GET /instructions?after=7 is requested without clicking Fetch');
-  it.todo('slideshow of cat, dog every 7; 5 minutes pass -> one check, cat still displayed; 2 more pass -> a second check, dog displayed');
-  it.todo('slideshow of cat, dog every 5; the backend cannot be reached when the change is due -> dog displayed, message shown');
+  it('slideshow every 1, N is 7; 1 minute passes -> GET /instructions?after=7 is requested without clicking Fetch', async () => {
+    storage.setItem(N_STORAGE_KEY, '6');
+    await slideshowOf([CAT, DOG], 1);
+
+    await clock.pass(1);
+
+    expect(checks()).toEqual(['/instructions?after=6', '/instructions?after=7']);
+  });
+
+  it('slideshow of cat, dog every 7; 5 minutes pass -> one check, cat still displayed; 2 more pass -> a second check, dog displayed', async () => {
+    await slideshowOf([CAT, DOG], 7);
+    expect(checks()).toHaveLength(1);
+
+    await clock.pass(5);
+    expect(checks()).toHaveLength(2);
+    expect(view.photo).toBe(CAT);
+
+    await clock.pass(2);
+    expect(checks()).toHaveLength(3);
+    expect(view.photo).toBe(DOG);
+  });
+
 
   // Rule 7: ending
-  it.todo('slideshow of cat, dog every 5; a check brings "8 SHOW /images/bird.jpg" -> bird displayed, and still displayed 5 minutes later');
-  it.todo('slideshow has been ended by a SHOW; 10 minutes pass -> no more checks');
-  it.todo('slideshow of cat, dog every 5; a check brings a SHOW for bird, which returns 404 -> dog displayed, and the slideshow carries on');
-  it.todo('slideshow of cat, dog every 5; a check brings "8 SLIDESHOW 10" with /list now fish, bird -> fish displayed; bird displayed 10 minutes later, not 5');
+  it('slideshow of cat, dog every 5; a check brings "8 SHOW /images/bird.jpg" -> bird displayed, and still displayed 5 minutes later', async () => {
+    await slideshowOf([CAT, DOG], 5);
+    nextInstructions(`SHOW ${BIRD}`);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(BIRD);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(BIRD);
+  });
+
+  it('slideshow has been ended by a SHOW; 10 minutes pass -> no more checks', async () => {
+    const simulator = await slideshowOf([CAT, DOG], 5);
+    await clock.pass(2);
+    await receive(simulator, `SHOW ${BIRD}`);
+    const checksSoFar = checks().length;
+
+    await clock.pass(10);
+
+    expect(checks()).toHaveLength(checksSoFar);
+  });
+
+  it('slideshow of cat, dog every 5; a check brings a SHOW for bird, which returns 404 -> dog displayed, and the slideshow carries on', async () => {
+    await slideshowOf([CAT, DOG], 5);
+    backend.respond(BIRD, 404);
+    nextInstructions(`SHOW ${BIRD}`);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(DOG);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(CAT);
+  });
+
 
   // Rule 8: several in one response
-  it.todo('/list is dog, fish; Fetch, response "8 SLIDESHOW 60\\n9 SHOW /images/cat.jpg" -> cat displayed, no slideshow running, /list not requested');
-  it.todo('/list is dog, fish; Fetch, response "8 SHOW /images/cat.jpg\\n9 SLIDESHOW 60" -> dog displayed, cat never downloaded or displayed');
+  it('/list is dog, fish; Fetch, response "8 SLIDESHOW 60\\n9 SHOW /images/cat.jpg" -> cat displayed, no slideshow running, /list not requested', async () => {
+    const simulator = openSimulator();
+    listIs(DOG, FISH);
+
+    await receive(simulator, 'SLIDESHOW 60', `SHOW ${CAT}`);
+
+    expect(view.photo).toBe(CAT);
+    expect(backend.requests).not.toContain('/list');
+    await expectNoSlideshowRunning();
+  });
+
 
   // Rule 10: reloading
-  it.todo('slideshow of cat, dog, fish every 5 is displaying dog; reload -> dog displayed');
-  it.todo('slideshow of cat, dog, fish every 5 is displaying dog; reload after 2 minutes -> fish displayed 3 minutes after the reload');
-  it.todo('slideshow of cat, dog, fish every 5 is displaying cat; the page is closed for 60 minutes and reopened -> dog displayed straight away');
-  it.todo('slideshow has been ended by a SHOW; reload, 10 minutes pass -> the slideshow does not resume');
+  it('slideshow of cat, dog, fish every 5 is displaying dog; reload -> dog displayed', async () => {
+    await slideshowOf([CAT, DOG, FISH], 5);
+    await clock.pass(5);
+
+    reload();
+
+    expect(view.photo).toBe(DOG);
+  });
+
+  it('slideshow of cat, dog, fish every 5 is displaying dog; reload after 2 minutes -> fish displayed 3 minutes after the reload', async () => {
+    await slideshowOf([CAT, DOG, FISH], 5);
+    await clock.pass(7);
+
+    reload();
+    expect(view.photo).toBe(DOG);
+
+    await clock.pass(3);
+    expect(view.photo).toBe(FISH);
+  });
+
+  it('slideshow has been ended by a SHOW; reload, 10 minutes pass -> the slideshow does not resume', async () => {
+    const simulator = await slideshowOf([CAT, DOG], 5);
+    await receive(simulator, `SHOW ${BIRD}`);
+
+    reload();
+
+    expect(view.photo).toBeUndefined();
+    await expectNoSlideshowRunning();
+  });
+
+
+  // A SLIDESHOW the backend would reject is an unknown instruction (story 0006, Rule 9)
+  it('Fetch, response "7 SLIDESHOW 0" -> nothing displayed, warning logged', async () => {
+    await slideshowOf([CAT, DOG], 0);
+
+    expect(view.photo).toBeUndefined();
+    expect(logged).toHaveLength(1);
+  });
 
   describe('verification', () => {
     // Relies on: changing, with the set of photos taken from /list at the start (Rule 3)
@@ -105,7 +389,18 @@ describe('Photo Frame Simulator slideshow (story 0023)', () => {
     it.todo('Fetch, response "8 SLIDESHOW 60\\n9 sleep" -> slideshow starts, warning logged for sleep only');
 
     // Relies on: unknown instructions being ignored (story 0006, Rule 9)
-    it.todo('Fetch, response "7 SLIDESHOW 0" -> nothing displayed, warning logged');
     it.todo('Fetch, response "7 slideshow 60" -> nothing displayed, warning logged');
+
+    // Relies on: checking at each wake-up + a failed fetch being handled (story 0006, Rule 10)
+    it.todo('slideshow of cat, dog every 5; the backend cannot be reached when the change is due -> dog displayed, message shown');
+
+    // Relies on: the time of the next change (every 7) + a SHOW ending the slideshow
+    it.todo('slideshow of cat, dog every 5; a check brings "8 SLIDESHOW 10" with /list now fish, bird -> fish displayed; bird displayed 10 minutes later, not 5');
+
+    // Relies on: the last of SHOW and SLIDESHOW winning ("8 SLIDESHOW 60\\n9 SHOW")
+    it.todo('/list is dog, fish; Fetch, response "8 SHOW /images/cat.jpg\\n9 SLIDESHOW 60" -> dog displayed, cat never downloaded or displayed');
+
+    // Relies on: the next change keeping its original time after a reload
+    it.todo('slideshow of cat, dog, fish every 5 is displaying cat; the page is closed for 60 minutes and reopened -> dog displayed straight away');
   });
 });
