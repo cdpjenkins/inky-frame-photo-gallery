@@ -19,8 +19,11 @@ const message = element<HTMLElement>('simulator-message');
 // cannot be reached (story 0023, Rule 9). They stand in for the photos on the real frame's SD card.
 const downloadedPhotos = new Map<string, string>();
 
+// A request that gets no answer counts as failed after this long, so that it cannot hold up a slideshow for ever.
+const REQUEST_TIMEOUT_MS = 30_000;
+
 async function fetchAndKeepPhotos(url: string): Promise<Response> {
-  const response = await window.fetch(url);
+  const response = await window.fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (response.ok && url.startsWith('/images/')) {
     const downloaded = URL.createObjectURL(await response.blob());
     URL.revokeObjectURL(downloadedPhotos.get(url) ?? '');

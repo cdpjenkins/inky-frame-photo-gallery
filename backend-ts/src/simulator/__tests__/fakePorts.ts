@@ -8,11 +8,25 @@ type FakeResponse = { status: number; body: string };
 export class FakeBackend {
   readonly requests: string[] = [];
   private readonly responses = new Map<string, FakeResponse>();
+  private readonly brokenBodies = new Set<string>();
+  private readonly held = new Map<string, Promise<void>>();
   private readonly unreachableUrls = new Set<string>();
   reachable = true;
 
   respond(url: string, status: number, body = ''): void {
     this.responses.set(url, { status, body });
+  }
+
+  // This URL answers, but the connection is lost while its body is being read.
+  loseConnectionDuring(url: string): void {
+    this.brokenBodies.add(url);
+  }
+
+  // This URL does not answer until the returned function is called.
+  hold(url: string): () => void {
+    let release = () => {};
+    this.held.set(url, new Promise(resolve => (release = resolve)));
+    return release;
   }
 
   // Only this URL cannot be reached.
@@ -25,9 +39,17 @@ export class FakeBackend {
     if (!this.reachable || this.unreachableUrls.has(url)) {
       throw new TypeError('Failed to fetch');
     }
+    await this.held.get(url);
     const { status, body } = this.responses.get(url) ?? { status: 404, body: '' };
-    return { ok: status >= 200 && status < 300, status, text: async () => body };
+    return { ok: status >= 200 && status < 300, status, text: () => this.readBody(url, body) };
   };
+
+  private async readBody(url: string, body: string): Promise<string> {
+    if (this.brokenBodies.has(url)) {
+      throw new TypeError('Connection lost');
+    }
+    return body;
+  }
 }
 
 export class FakeStorage {

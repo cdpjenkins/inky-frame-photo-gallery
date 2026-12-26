@@ -146,6 +146,11 @@ describe('Slideshow instruction (story 0023)', () => {
     expect(await instructionsAfter(0)).toBe('');
   });
 
+  // Found in review: such a value cannot be turned into text
+  it('starting a slideshow with the JSON body { "minutes": { "toString": null } } -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+    await expectRejected(request(testApp).post('/admin/start-slideshow').send({ minutes: { toString: null } }));
+  });
+
   describe('verification', () => {
     // Relies on: the validation tests above
     it('admin types "SLIDESHOW 1" -> accepted: frame receives "1 SLIDESHOW 1"', async () => {

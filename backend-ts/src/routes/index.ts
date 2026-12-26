@@ -5,7 +5,7 @@ import { PhotoMetadataRepository } from '../repositories/PhotoMetadataRepository
 import { InstructionRepository } from '../repositories/InstructionRepository';
 import { AddInstructionCommand, InvalidInstructionError } from '../commands/AddInstructionCommand';
 import { MALFORMED_SHOW_MESSAGE, showInstructionFor } from '../instructions/showInstruction';
-import { slideshowInstructionFor } from '../instructions/slideshowInstruction';
+import { MALFORMED_SLIDESHOW_MESSAGE, slideshowInstructionFor } from '../instructions/slideshowInstruction';
 import { isPhotoFilename } from '../photos/photoFilename';
 import { readPhotos } from '../photos/photoFolder';
 import { AdminAuthorization } from '../adminAuthorization';
@@ -215,6 +215,10 @@ router.post('/admin/show-photo', requireAdminFormLogin, ...parseBody, function(r
 });
 
 router.post('/admin/start-slideshow', requireAdminFormLogin, ...parseBody, function(req, res, next) {
+  if (typeof req.body.minutes !== 'string') {
+    renderAdminPage(req, res, next, MALFORMED_SLIDESHOW_MESSAGE);
+    return;
+  }
   addInstructionFromAdminPage(req, res, next, slideshowInstructionFor(req.body.minutes));
 });
 

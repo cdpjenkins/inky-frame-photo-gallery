@@ -124,6 +124,8 @@ No open questions - all ambiguities were resolved.
 - "Fetch instructions" works during a slideshow and does not move the next change.
 - After a reload, the next change keeps its original time. If that has passed, the next photo is shown straight away.
 - "Reset N to 0" leaves the slideshow running.
+- Fetches are carried out one at a time, so instructions are always carried out in order. A request with no answer
+  counts as failed after 30 seconds, so that it cannot hold up a slideshow for ever.
 
 Known limitation: a page reload loses the simulator's downloaded photos. A resumed slideshow loads each photo from the
 backend when it is shown, so it cannot display them offline.

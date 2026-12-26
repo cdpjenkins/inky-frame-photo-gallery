@@ -75,6 +75,7 @@ function slideshowMinutesOf(text: string): number | undefined {
 
 export class PhotoFrameSimulator {
   private slideshow?: Slideshow;
+  private lastFetch: Promise<void> = Promise.resolve();
 
   constructor(private readonly ports: SimulatorPorts) {}
 
@@ -97,7 +98,15 @@ export class PhotoFrameSimulator {
     this.ports.storage.setItem(SLIDESHOW_STORAGE_KEY, JSON.stringify(slideshow.state));
   }
 
-  async fetchInstructions(): Promise<void> {
+  // The user can click Fetch while an automatic check is still being carried out. One waits for the other, so that
+  // instructions are always carried out in order.
+  fetchInstructions(): Promise<void> {
+    const thisFetch = this.lastFetch.then(() => this.fetchAndCarryOut());
+    this.lastFetch = thisFetch.catch(() => {});
+    return thisFetch;
+  }
+
+  private async fetchAndCarryOut(): Promise<void> {
     const instructions = await this.fetchNewInstructions();
     if (instructions === undefined) {
       return;
@@ -117,8 +126,10 @@ export class PhotoFrameSimulator {
   // (Rule 10).
   private async fetchNewInstructions(): Promise<Instruction[] | undefined> {
     let response: SimulatorResponse;
+    let body: string;
     try {
       response = await this.ports.fetch(`/instructions?after=${this.storedN()}`);
+      body = await response.text();
     } catch {
       this.ports.view.showMessage('Could not reach the backend');
       return undefined;
@@ -128,7 +139,7 @@ export class PhotoFrameSimulator {
       return undefined;
     }
     this.ports.view.clearMessage();
-    return parseInstructions(await response.text());
+    return parseInstructions(body);
   }
 
   // Rule 6: N is kept in local storage and displayed on the page; a first visit has none stored yet.
@@ -199,8 +210,10 @@ export class PhotoFrameSimulator {
   // Returns the paths of the selected photos. If they cannot be fetched, a message is shown and undefined is returned.
   private async fetchSelectedPhotos(): Promise<string[] | undefined> {
     let list: SimulatorResponse;
+    let body: string;
     try {
       list = await this.ports.fetch('/list');
+      body = await list.text();
     } catch {
       this.ports.view.showMessage('Could not fetch the list of photos: could not reach the backend');
       return undefined;
@@ -209,7 +222,7 @@ export class PhotoFrameSimulator {
       this.ports.view.showMessage(`Could not fetch the list of photos (${list.status})`);
       return undefined;
     }
-    return (await list.text()).split('\n').filter(photo => photo !== '');
+    return body.split('\n').filter(photo => photo !== '');
   }
 
   private sleep(slideshow: Slideshow): void {

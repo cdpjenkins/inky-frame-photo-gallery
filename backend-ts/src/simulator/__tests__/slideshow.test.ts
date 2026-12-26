@@ -353,6 +353,48 @@ describe('Photo Frame Simulator slideshow (story 0023)', () => {
     expect(logged).toHaveLength(1);
   });
 
+  // Found in review: a failure part-way through a response, and overlapping fetches
+  it('slideshow of cat, dog every 5; the connection is lost while a check is read -> dog displayed, message shown, and the slideshow carries on', async () => {
+    await slideshowOf([CAT, DOG], 5);
+    backend.loseConnectionDuring(`/instructions?after=${storedN()}`);
+
+    await clock.pass(5);
+    expect(view.photo).toBe(DOG);
+    expect(view.message).toBeTruthy();
+
+    await clock.pass(5);
+    expect(view.photo).toBe(CAT);
+  });
+
+  it('slideshow of cat, dog every 5; a check brings a SLIDESHOW, and the connection is lost while /list is read -> dog displayed, message shown', async () => {
+    await slideshowOf([CAT, DOG], 5);
+    nextInstructions('SLIDESHOW 60');
+    backend.loseConnectionDuring('/list');
+
+    await clock.pass(5);
+
+    expect(view.photo).toBe(DOG);
+    expect(view.message).toBeTruthy();
+  });
+
+  it('a check brings a SLIDESHOW; while its photo downloads, the user clicks Fetch and receives a SHOW for bird -> bird displayed, no slideshow running', async () => {
+    const simulator = await slideshowOf([CAT, DOG], 5);
+    listIs(FISH);
+    nextInstructions('SLIDESHOW 5');
+    backend.respond(`/instructions?after=${storedN() + 1}`, 200, `${storedN() + 2} SHOW ${BIRD}`);
+    const finishDownload = backend.hold(FISH);
+
+    const check = clock.pass(5);
+    await new Promise(setImmediate);
+    const userFetch = simulator.fetchInstructions();
+    await new Promise(setImmediate);
+    finishDownload();
+    await Promise.all([check, userFetch]);
+
+    expect(view.photo).toBe(BIRD);
+    await expectNoSlideshowRunning();
+  });
+
   describe('verification', () => {
     // Relies on: changing, with the set of photos taken from /list at the start (Rule 3)
     it('slideshow of cat, dog every 5; fish is then added to /list -> cat, dog, cat; fish never displayed', async () => {
