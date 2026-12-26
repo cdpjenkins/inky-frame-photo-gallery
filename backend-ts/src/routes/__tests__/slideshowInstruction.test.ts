@@ -148,24 +148,82 @@ describe('Slideshow instruction (story 0023)', () => {
 
   describe('verification', () => {
     // Relies on: the validation tests above
-    it.todo('admin types "SLIDESHOW 1" -> accepted: frame receives "1 SLIDESHOW 1"');
-    it.todo('admin types "SLIDESHOW 240" -> accepted: frame receives "1 SLIDESHOW 240"');
-    it.todo('admin types "  SLIDESHOW 60  " -> trimmed and accepted: frame receives "1 SLIDESHOW 60"');
-    it.todo('admin types "SLIDESHOW -5" -> rejected with the SLIDESHOW error message, instruction not added');
-    it.todo('admin types "SLIDESHOW abc" -> rejected with the SLIDESHOW error message, instruction not added');
-    it.todo('admin types "SLIDESHOW 60 extra" -> rejected with the SLIDESHOW error message, instruction not added');
-    it.todo('admin types "SLIDESHOW  60" (two spaces) -> rejected with the SLIDESHOW error message, instruction not added');
-    it.todo('latest seq is 3, admin types "SLIDESHOW 0" then "SLIDESHOW 60" -> the latter gets seq 4 (rejection uses up no sequence number)');
+    it('admin types "SLIDESHOW 1" -> accepted: frame receives "1 SLIDESHOW 1"', async () => {
+      await typeInstruction('SLIDESHOW 1');
+
+      expect(await instructionsAfter(0)).toBe('1 SLIDESHOW 1');
+    });
+
+    it('admin types "SLIDESHOW 240" -> accepted: frame receives "1 SLIDESHOW 240"', async () => {
+      await typeInstruction('SLIDESHOW 240');
+
+      expect(await instructionsAfter(0)).toBe('1 SLIDESHOW 240');
+    });
+
+    it('admin types "  SLIDESHOW 60  " -> trimmed and accepted: frame receives "1 SLIDESHOW 60"', async () => {
+      await typeInstruction('  SLIDESHOW 60  ');
+
+      expect(await instructionsAfter(0)).toBe('1 SLIDESHOW 60');
+    });
+
+    it('admin types "SLIDESHOW -5" -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(typeInstruction('SLIDESHOW -5'));
+    });
+
+    it('admin types "SLIDESHOW abc" -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(typeInstruction('SLIDESHOW abc'));
+    });
+
+    it('admin types "SLIDESHOW 60 extra" -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(typeInstruction('SLIDESHOW 60 extra'));
+    });
+
+    it('admin types "SLIDESHOW  60" (two spaces) -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(typeInstruction('SLIDESHOW  60'));
+    });
+
+    it('latest seq is 3, admin types "SLIDESHOW 0" then "SLIDESHOW 60" -> the latter gets seq 4 (rejection uses up no sequence number)', async () => {
+      for (let i = 1; i <= 3; i++) {
+        await typeInstruction(`instruction ${i}`);
+      }
+      expect((await typeInstruction('SLIDESHOW 0')).status).toBe(400);
+
+      await typeInstruction('SLIDESHOW 60');
+
+      expect(await instructionsAfter(3)).toBe('4 SLIDESHOW 60');
+    });
+
 
     // Relies on: starting with 60 minutes + story 0001's numbering
-    it.todo('latest seq is 6, admin starts a slideshow with 60 minutes -> frame asks after 6 and receives "7 SLIDESHOW 60"');
+    it('latest seq is 6, admin starts a slideshow with 60 minutes -> frame asks after 6 and receives "7 SLIDESHOW 60"', async () => {
+      for (let i = 1; i <= 6; i++) {
+        await typeInstruction(`instruction ${i}`);
+      }
+
+      await startSlideshow('minutes=60');
+
+      expect(await instructionsAfter(6)).toBe('7 SLIDESHOW 60');
+    });
+
 
     // Relies on: starting with 60 minutes + the validation tests
-    it.todo('admin starts a slideshow with 0 minutes -> rejected with the SLIDESHOW error message, instruction not added');
-    it.todo('admin starts a slideshow with 241 minutes -> rejected with the SLIDESHOW error message, instruction not added');
-    it.todo('admin starts a slideshow with an empty minutes box -> rejected with the SLIDESHOW error message, instruction not added');
+    it('admin starts a slideshow with 0 minutes -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(startSlideshow('minutes=0'));
+    });
+
+    it('admin starts a slideshow with 241 minutes -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(startSlideshow('minutes=241'));
+    });
+
+    it('admin starts a slideshow with an empty minutes box -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(startSlideshow('minutes='));
+    });
+
 
     // Relies on: "SLIDESHOW 1.5" being rejected, which forced the exact "SLIDESHOW <digits>" pattern
-    it.todo('starting a slideshow with no minutes in the request body -> rejected with the SLIDESHOW error message, instruction not added');
+    it('starting a slideshow with no minutes in the request body -> rejected with the SLIDESHOW error message, instruction not added', async () => {
+      await expectRejected(startSlideshow(''));
+    });
+
   });
 });
